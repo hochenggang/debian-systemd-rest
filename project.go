@@ -125,11 +125,11 @@ func downloadBinary(rawURL, dst string) error {
 
 // renderInitScript 生成 systemd unit 文件：
 // ExecStart = /opt/<name>/bin
-// User/Group = <name>（nologin）
+// User/Group = app-<name>（nologin）
 // EnvironmentFile = /opt/<name>/env
 func renderInitScript(name string) string {
 	return fmt.Sprintf(`[Unit]
-Description=managed by debian-systemd-rest
+Description=managed by debian-systemd-rest (app-%s)
 After=network.target
 
 [Service]
@@ -143,7 +143,7 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-`, projectBinPath(name), name, name, projectEnvPath(name))
+`, name, projectBinPath(name), projectUser(name), projectUser(name), projectEnvPath(name))
 }
 
 // ---------- 业务逻辑 ----------
@@ -228,7 +228,7 @@ func performCreate(req CreateProjectRequest) error {
 	}
 	st.initWritten = true
 
-	if err := chownProjectDir(projectDir(name), name, name); err != nil {
+	if err := chownProjectDir(projectDir(name), name); err != nil {
 		rollback()
 		return err
 	}
@@ -318,7 +318,7 @@ func performUpdate(name string, req UpdateProjectRequest) error {
 			return err
 		}
 	}
-	if err := chownProjectDir(projectDir(name), name, name); err != nil {
+	if err := chownProjectDir(projectDir(name), name); err != nil {
 		rollback()
 		return err
 	}
@@ -395,7 +395,8 @@ func projectInfo(name string) Project {
 }
 
 // listProjects GET /api/v1/project
-// 只列本服务管理的项目：/etc/systemd/system/<name>.service 存在 且 /opt/<name> 目录存在。
+// 只列本服务管理的项目：扫描 /etc/systemd/system 下 app-*.service，
+// 去掉 app- 前缀后检查 /opt/<name> 目录是否存在。
 // 这样 crond / sshd 等系统服务不会被错误地列出来。
 func listProjects(w http.ResponseWriter, r *http.Request) {
 	entries, err := os.ReadDir("/etc/systemd/system")
@@ -406,12 +407,12 @@ func listProjects(w http.ResponseWriter, r *http.Request) {
 	out := make([]Project, 0, len(entries))
 	for _, e := range entries {
 		name := e.Name()
-		// 只看 .service 文件
-		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".service") {
+		// 只看 app- 开头的 .service 文件
+		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasPrefix(name, "app-") || !strings.HasSuffix(name, ".service") {
 			continue
 		}
-		projectName := strings.TrimSuffix(name, ".service")
-		if projectName == "debian-systemd-rest" {
+		projectName := strings.TrimPrefix(strings.TrimSuffix(name, ".service"), "app-")
+		if projectName == "" || projectName == "debian-systemd-rest" {
 			continue
 		}
 		// 只列 /opt/<name> 存在的项目

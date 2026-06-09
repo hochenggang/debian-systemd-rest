@@ -262,7 +262,71 @@ post_install_tips() {
               "env": { "PORT": "8080" }
             }'
 
+管理：
+  · 重新运行本脚本可选择「卸载」。
+  · 卸载仅移除 debian-systemd-rest 自身，不会删除已部署的 app-* 项目。
+
 详细文档：https://github.com/${REPO}
+EOF
+}
+
+# ---------- 卸载 ----------
+
+uninstall() {
+  need_root
+  detect_debian
+
+  cat <<'BANNER'
+────────────────────────────────────────────
+   debian-systemd-rest 卸载器
+   仅移除本服务，不删除已部署的项目
+────────────────────────────────────────────
+BANNER
+
+  if ! confirm "Uninstall debian-systemd-rest?" 0; then
+    log "已取消"
+    exit 0
+  fi
+
+  log "停止服务 ..."
+  systemctl stop ${SERVICE_NAME} 2>/dev/null || true
+  log "禁用服务 ..."
+  systemctl disable ${SERVICE_NAME} 2>/dev/null || true
+
+  if [ -f "$INSTALL_DIR/debian-systemd-rest" ]; then
+    rm -f "$INSTALL_DIR/debian-systemd-rest"
+    log "已删除 $INSTALL_DIR/debian-systemd-rest"
+  fi
+
+  unit="/etc/systemd/system/${SERVICE_NAME}.service"
+  if [ -f "$unit" ]; then
+    rm -f "$unit"
+    log "已删除 $unit"
+  fi
+
+  cfg="/etc/default/${SERVICE_NAME}"
+  if [ -f "$cfg" ]; then
+    rm -f "$cfg"
+    log "已删除 $cfg"
+  fi
+
+  systemctl daemon-reload
+  log "systemctl daemon-reload 完成"
+
+  cat <<EOF
+
+[✓] 卸载完成。
+
+说明：
+  · 已部署的 app-* 项目及其 systemd unit 不会被删除。
+  · 如需清理项目，请手动执行：
+      systemctl stop app-<project_name>
+      systemctl disable app-<project_name>
+      rm /etc/systemd/system/app-<project_name>.service
+      rm -rf /opt/<project_name>
+      deluser app-<project_name>
+
+重新安装：curl -fsSL ... | sudo sh
 EOF
 }
 
@@ -272,12 +336,43 @@ main() {
   need_root
   detect_debian
 
+  # 非交互模式直接安装
+  if [ "$NONINTERACTIVE" = "1" ]; then
+    do_install
+    return
+  fi
+
   cat <<'BANNER'
 ────────────────────────────────────────────
-   debian-systemd-rest 安装器
+   debian-systemd-rest 管理脚本
    极简 · 零依赖 · systemd 进程管理 REST API
 ────────────────────────────────────────────
 BANNER
+
+  printf "请选择操作：\n"
+  printf "  1) 安装 / 重装 debian-systemd-rest\n"
+  printf "  2) 卸载 debian-systemd-rest\n"
+  printf "[1-2] (默认 1): "
+  read -r choice < /dev/tty || choice=""
+  if [ -z "$choice" ]; then choice="1"; fi
+
+  case "$choice" in
+    1|"install"|"i")
+      do_install
+      ;;
+    2|"uninstall"|"remove"|"u"|"r")
+      uninstall
+      ;;
+    *)
+      err "无效选择：$choice"
+      exit 1
+      ;;
+  esac
+}
+
+do_install() {
+  need_root
+  detect_debian
 
   # 1. 安装确认
   if ! confirm "Install debian-systemd-rest?" 1; then

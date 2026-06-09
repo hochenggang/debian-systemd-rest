@@ -48,7 +48,7 @@ sudo systemctl start debian-systemd-rest
 sudo systemctl enable debian-systemd-rest
 
 # 2. 创建一个项目（TOKEN 就是 install.sh 末尾打印的 32 位十六进制串）
-curl -X POST http://127.0.0.1:8080/api/v1/project \
+curl -X POST http://127.0.0.1:19080/api/v1/project \
   -H "X-API-Token: $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -238,7 +238,7 @@ curl -H "X-API-Token: $TOKEN" http://127.0.0.1:19080/api/v1/project
 ```
 
 ```sh
-curl -X POST http://127.0.0.1:8080/api/v1/project \
+curl -X POST http://127.0.0.1:19080/api/v1/project \
   -H "X-API-Token: $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -263,12 +263,12 @@ curl -X POST http://127.0.0.1:8080/api/v1/project \
 
 ```sh
 # 只改 env
-curl -X PUT http://127.0.0.1:8080/api/v1/project/myapi \
+curl -X PUT http://127.0.0.1:19080/api/v1/project/myapi \
   -H "X-API-Token: $TOKEN" -H "Content-Type: application/json" \
   -d '{ "env": { "PORT": "9090" } }'
 
 # 只换二进制
-curl -X PUT http://127.0.0.1:8080/api/v1/project/myapi \
+curl -X PUT http://127.0.0.1:19080/api/v1/project/myapi \
   -H "X-API-Token: $TOKEN" -H "Content-Type: application/json" \
   -d '{ "bin_url": "https://example.com/myapi-v2" }'
 ```
@@ -290,17 +290,17 @@ curl -X PUT http://127.0.0.1:8080/api/v1/project/myapi \
 
 ```sh
 curl -X POST -H "X-API-Token: $TOKEN" \
-  http://127.0.0.1:8080/api/v1/project/myapi/start
+  http://127.0.0.1:19080/api/v1/project/myapi/start
 ```
 
 ```sh
 curl -X POST -H "X-API-Token: $TOKEN" \
-  http://127.0.0.1:8080/api/v1/project/myapi/stop
+  http://127.0.0.1:19080/api/v1/project/myapi/stop
 ```
 
 ```sh
 curl -X POST -H "X-API-Token: $TOKEN" \
-  http://127.0.0.1:8080/api/v1/project/myapi/restart
+  http://127.0.0.1:19080/api/v1/project/myapi/restart
 ```
 
 `restart` 在 stopped 状态下也会启动（systemd 行为）。
@@ -349,22 +349,6 @@ Access-Control-Allow-Headers: Content-Type, X-API-Token
 Access-Control-Expose-Headers: X-API-Token
 ```
 
-### 完整 deploy 脚本
-
-```sh
-#!/usr/bin/env sh
-set -eu
-TOKEN="${SERVICE_MANAGER_TOKEN:-}"
-HOST="${HOST:-http://127.0.0.1:8080}"
-NAME="${1:?usage: deploy.sh <name> <bin_url> [env_json]}"
-URL="${2:?usage: deploy.sh <name> <bin_url> [env_json]}"
-ENV_JSON="${3:-{\}}"
-
-curl -fsS -X POST "$HOST/api/v1/project" \
-  -H "X-API-Token: $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "$(printf '{"project_name":"%s","bin_url":"%s","env":%s}' "$NAME" "$URL" "$ENV_JSON")"
-```
 
 ## 配置
 
@@ -373,7 +357,7 @@ curl -fsS -X POST "$HOST/api/v1/project" \
 | 变量 | 默认 | 说明 |
 |------|------|------|
 | `SERVICE_MANAGER_TOKEN` | （空） | 启用鉴权。未设置时所有请求放行（dev 模式） |
-| `LISTEN_ADDR` | `:8080` | 监听地址（运行时读环境变量） |
+| `LISTEN_ADDR` | `:19080` | 监听地址（运行时读环境变量） |
 
 ## 安全
 
@@ -385,43 +369,8 @@ curl -fsS -X POST "$HOST/api/v1/project" \
 | 用户隔离 | 每服务独立 nologin 用户，目录权限 `0750` |
 | 鉴权 | `subtle.ConstantTimeCompare` 防侧信道 |
 
-⚠️ **必须以 root 身份运行**（操作 `/etc/systemd/system` 与 `systemctl` 命令）。务必设置 `SERVICE_MANAGER_TOKEN`，并通过防火墙 / 仅监听 127.0.0.1 做纵深防御。
+⚠️ **必须以 sudo 身份运行**（操作 `/etc/systemd/system` 与 `systemctl` 命令）。务必设置 `SERVICE_MANAGER_TOKEN`，并通过防火墙 / 仅监听 127.0.0.1 做纵深防御。
 
-## 源码编译
-
-需求：Go 1.22+
-
-```sh
-go build -o debian-systemd-rest .
-sudo ./debian-systemd-rest
-```
-
-## 开发
-
-```sh
-go vet ./...
-# 编译（Debian x86_64）
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o debian-systemd-rest .
-```
-
-### 目录结构
-
-```
-debian-systemd-rest/
-├── main.go        # 入口、路由、cors+auth、优雅关闭
-├── auth.go        # X-API-Token 中间件
-├── service.go     # systemctl 封装、文件 I/O、用户/组、chown
-├── project.go     # 项目生命周期 + downloadBinary + renderInitScript
-├── utils.go       # Response 统一格式 + name 正则
-├── install.sh
-└── .github/workflows/release.yml
-```
-
-## 路线图
-
-- 进程日志查看
-- 资源占用查看
-- 多版本回滚
 
 ## License
 

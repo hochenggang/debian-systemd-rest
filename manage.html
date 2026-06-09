@@ -479,13 +479,13 @@
         <div class="body">
           <p style="margin:0 0 8px">将执行：</p>
           <ul style="margin:0 0 8px 18px; padding:0; color: var(--c-muted); line-height: 1.7">
-            <li><code>systemctl stop {{ form.name }}</code></li>
+            <li><code>systemctl stop app-{{ form.name }}</code></li>
             <li>禁用开机自启</li>
-            <li>删除 <code>/etc/systemd/system/{{ form.name }}.service</code></li>
+            <li>删除 <code>/etc/systemd/system/app-{{ form.name }}.service</code></li>
             <li>删除 <code>/opt/{{ form.name }}</code></li>
           </ul>
           <p style="margin:0; color: var(--c-muted); font-size: 12.5px">
-            ⚠️ nologin 系统用户 / 组<strong>不会</strong>自动删除（手动 <code>deluser {{ form.name }}</code>）。
+            ⚠️ nologin 系统用户 / 组<strong>不会</strong>自动删除（手动 <code>deluser app-{{ form.name }}</code>）。
           </p>
         </div>
         <footer>

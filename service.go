@@ -30,7 +30,7 @@ func runCommand(name string, args ...string) (string, error) {
 
 // getServiceStatus 查询服务状态：started / stopped / crashed / unknown
 func getServiceStatus(name string) string {
-	out, err := runCommand("systemctl", "is-active", name)
+	out, err := runCommand("systemctl", "is-active", unitName(name))
 	status := strings.TrimSpace(out)
 	if err == nil && status == "active" {
 		return "started"
@@ -48,33 +48,33 @@ func getServiceStatus(name string) string {
 
 // isEnabledInDefault 查询是否开机自启（WantedBy=multi-user.target）
 func isEnabledInDefault(name string) bool {
-	out, err := runCommand("systemctl", "is-enabled", name)
+	out, err := runCommand("systemctl", "is-enabled", unitName(name))
 	status := strings.TrimSpace(out)
 	return err == nil && status == "enabled"
 }
 
 func enableService(name string) error {
-	_, err := runCommand("systemctl", "enable", name)
+	_, err := runCommand("systemctl", "enable", unitName(name))
 	return err
 }
 
 func startService(name string) error {
-	_, err := runCommand("systemctl", "start", name)
+	_, err := runCommand("systemctl", "start", unitName(name))
 	return err
 }
 
 func stopService(name string) error {
-	_, err := runCommand("systemctl", "stop", name)
+	_, err := runCommand("systemctl", "stop", unitName(name))
 	return err
 }
 
 func restartService(name string) error {
-	_, err := runCommand("systemctl", "restart", name)
+	_, err := runCommand("systemctl", "restart", unitName(name))
 	return err
 }
 
 func disableService(name string) error {
-	_, err := runCommand("systemctl", "disable", name)
+	_, err := runCommand("systemctl", "disable", unitName(name))
 	return err
 }
 
@@ -86,9 +86,19 @@ func daemonReload() error {
 
 // ---------- 文件系统 ----------
 
+// unitName 返回带 app- 前缀的 systemd unit 名称
+func unitName(name string) string {
+	return "app-" + name
+}
+
+// projectUser 返回带 app- 前缀的系统用户/组名
+func projectUser(name string) string {
+	return "app-" + name
+}
+
 // unitFilePath 返回 systemd unit 文件路径
 func unitFilePath(name string) string {
-	return filepath.Join("/etc/systemd/system", name+".service")
+	return filepath.Join("/etc/systemd/system", unitName(name)+".service")
 }
 
 // serviceExists 通过 /etc/systemd/system/<name>.service 是否存在判断
@@ -136,27 +146,29 @@ func removeDir(p string) error {
 
 // ---------- 用户与权限 ----------
 
-// ensureProjectUser 幂等创建同名 nologin 系统用户与组。
+// ensureProjectUser 幂等创建带 app- 前缀的 nologin 系统用户与组。
 //   Debian: groupadd --system / useradd --system --no-create-home
 func ensureProjectUser(name string) error {
-	if _, err := runCommand("getent", "group", name); err != nil {
-		if out, err := runCommand("groupadd", "--system", name); err != nil {
-			return fmt.Errorf("groupadd %s: %s: %w", name, strings.TrimSpace(out), err)
+	user := projectUser(name)
+	if _, err := runCommand("getent", "group", user); err != nil {
+		if out, err := runCommand("groupadd", "--system", user); err != nil {
+			return fmt.Errorf("groupadd %s: %s: %w", user, strings.TrimSpace(out), err)
 		}
 	}
-	if _, err := runCommand("getent", "passwd", name); err != nil {
+	if _, err := runCommand("getent", "passwd", user); err != nil {
 		out, err := runCommand("useradd", "--system", "--no-create-home",
-			"--shell", "/usr/sbin/nologin", "--gid", name, "--comment", name, name)
+			"--shell", "/usr/sbin/nologin", "--gid", user, "--comment", user, user)
 		if err != nil {
-			return fmt.Errorf("useradd %s: %s: %w", name, strings.TrimSpace(out), err)
+			return fmt.Errorf("useradd %s: %s: %w", user, strings.TrimSpace(out), err)
 		}
 	}
 	return nil
 }
 
 // chownProjectDir 递归 chown + chmod：目录 0750 / 文件 0640 / 可执行 0750，其他人无权限
-func chownProjectDir(path, user, group string) error {
-	if out, err := runCommand("chown", "-R", user+":"+group, path); err != nil {
+func chownProjectDir(path, name string) error {
+	user := projectUser(name)
+	if out, err := runCommand("chown", "-R", user+":"+user, path); err != nil {
 		return fmt.Errorf("chown %s: %s: %w", path, strings.TrimSpace(out), err)
 	}
 	if out, err := runCommand("chmod", "-R", "u+rwX,g+rX,o-rwx", path); err != nil {
