@@ -127,6 +127,7 @@ func downloadBinary(rawURL, dst string) error {
 // ExecStart = /opt/<name>/bin
 // User/Group = app-<name>（nologin）
 // EnvironmentFile = /opt/<name>/env
+// WorkingDirectory = /opt/<name>
 func renderInitScript(name string) string {
 	return fmt.Sprintf(`[Unit]
 Description=managed by debian-systemd-rest (app-%s)
@@ -135,6 +136,7 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=%s
+WorkingDirectory=%s
 User=%s
 Group=%s
 EnvironmentFile=-%s
@@ -143,7 +145,7 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-`, name, projectBinPath(name), projectUser(name), projectUser(name), projectEnvPath(name))
+`, name, projectBinPath(name), projectDir(name), projectUser(name), projectUser(name), projectEnvPath(name))
 }
 
 // ---------- 业务逻辑 ----------
