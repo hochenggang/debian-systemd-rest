@@ -45,7 +45,7 @@ confirm() {
     [ "$def" = "Y" ]
     return $?
   fi
-  read -r ans || true
+  IFS= read -r ans < /dev/tty || ans=""
   if [ -z "$ans" ]; then ans=$def; fi
   case "$ans" in
     Y|y|yes|YES|Yes) return 0 ;;
@@ -247,8 +247,8 @@ post_install_tips() {
 
 下一步：
   1. 启动并设置开机自启：
-       systemctl start ${SERVICE_NAME}
-       systemctl enable ${SERVICE_NAME}
+       sudo systemctl start ${SERVICE_NAME}
+       sudo systemctl enable ${SERVICE_NAME}
   2. 验证：
        curl -s -H "X-API-Token: \${token}" \\
             http://127.0.0.1:${port}/api/v1/project
@@ -320,13 +320,13 @@ BANNER
 说明：
   · 已部署的 app-* 项目及其 systemd unit 不会被删除。
   · 如需清理项目，请手动执行：
-      systemctl stop app-<project_name>
-      systemctl disable app-<project_name>
+      sudo systemctl stop app-<project_name>
+      sudo systemctl disable app-<project_name>
       rm /etc/systemd/system/app-<project_name>.service
       rm -rf /opt/<project_name>
-      deluser app-<project_name>
+      sudo deluser app-<project_name>
 
-重新安装：curl -fsSL ... | sudo sh
+重新安装：curl -fsSL $url/install.sh | sudo sh
 EOF
 }
 
@@ -353,7 +353,7 @@ BANNER
   printf "  1) 安装 / 重装 debian-systemd-rest\n"
   printf "  2) 卸载 debian-systemd-rest\n"
   printf "[1-2] (默认 1): "
-  read -r choice < /dev/tty || choice=""
+  IFS= read -r choice < /dev/tty || choice=""
   if [ -z "$choice" ]; then choice="1"; fi
 
   case "$choice" in
